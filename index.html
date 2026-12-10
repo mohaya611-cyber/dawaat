@@ -888,6 +888,8 @@ const Music = {
     if (!this.el) { this.el = new Audio(); this.el.preload = "auto"; this.el.setAttribute("playsinline", ""); }
     try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch { }
     const el = this.el; this.on = true; this.deferred = defer; if (this.onended) el.onended = this.onended; el.loop = this.loop !== false;
+    el.onerror = () => { const bad = el.src; if (!this.on || !bad || bad === SILENT_WAV || this.fellBack === bad) return; this.fellBack = bad;   // music file missing → soft piano instead of silence
+      renderPreset("piano").then(w => { if (!w || !this.on || el.src !== bad) return; this.url = new URL(w, location.href).href; el.src = this.url; if (!this.deferred) el.play().catch(() => { }); }).catch(() => { }); };
     const go = (u) => { el.src = u; el.volume = .7; if (this.deferred) { const p = el.play(); (p && p.then ? p : Promise.resolve()).then(() => { if (this.deferred) { el.pause(); el.currentTime = 0; } }).catch(() => { }); } else el.play().catch(() => { }); };
     if (this.url) go(this.url);
     else { el.src = SILENT_WAV; el.play().catch(() => { }); this.ready?.then(u => { if (u && this.on) go(u); }); }
@@ -1173,7 +1175,7 @@ function startDance(root, d, startClock) {
   const paths = {}; DANCE_KEYS.forEach(k => paths[k] = $$(`[data-k=${k}]`, svg));
   const speed = Math.max(.4, Math.min(1.8, +(d.dance?.speed ?? 1) || 1));
   let raf = 0, clock0 = null, lastT = -1;
-  const useAudio = () => d.music && d.music !== "none" && Music.el && Music.url && Music.el.src === Music.url;
+  const useAudio = () => d.music && d.music !== "none" && Music.el && Music.url && Music.el.src === Music.url && !Music.el.error && Music.el.readyState >= 2 && (!Music.el.paused || Music.el.currentTime > 0);   // music missing/blocked → dance on its own clock
   const frame = () => {
     raf = requestAnimationFrame(frame);
     let t, D;
@@ -1218,8 +1220,8 @@ function modal(html, cls = "") {
 }
 function fullPreview(spec, hooks = {}) {
   const o = document.createElement("div"); o.className = "overlay"; document.body.appendChild(o);
-  const x = mountExperience(o, { ...spec }, { ...hooks, onClose: () => { o.remove(); hooks.onClosed?.(); } });
-  return x;
+  try { return mountExperience(o, { ...spec }, { ...hooks, onClose: () => { o.remove(); hooks.onClosed?.(); } }); }
+  catch (e) { o.remove(); console.error(e); toast("تعذّر فتح التجربة: " + (e?.message || e), "bad"); return null; }
 }
 const shell = (body, { title = "", back = "", actions = "" } = {}) => `
   ${S.demo ? `<div class="demo-bar">وضع تجريبي — البيانات محفوظة في هذا المتصفح فقط حتى يتم ربط Firebase</div>` : ""}
