@@ -1321,7 +1321,10 @@ function modal(html, cls = "") {
   $(".m-x", m).onclick = close; m.addEventListener("click", e => { if (e.target === m) close(); });
   return { el: m, close };
 }
+window.addEventListener("error", e => { try { toast("خطأ: " + (e.message || e.error || "غير معروف"), "bad"); } catch { } });
+window.addEventListener("unhandledrejection", e => { try { const m = e.reason?.message || String(e.reason || ""); if (m) toast("خطأ: " + m, "bad"); } catch { } });
 function fullPreview(spec, hooks = {}) {
+  try { spec = { ...spec, design: fixDesign(spec.design) }; } catch { }
   const o = document.createElement("div"); o.className = "overlay"; document.body.appendChild(o);
   try { return mountExperience(o, { ...spec }, { ...hooks, onClose: () => { o.remove(); hooks.onClosed?.(); } }); }
   catch (e) { o.remove(); console.error(e); toast("تعذّر فتح التجربة: " + (e?.message || e), "bad"); return null; }
@@ -1340,12 +1343,13 @@ async function loadSite() { try { const s = await S.get("config/site"); if (s) O
 async function getTemplates(onlyGallery = false) {
   let t = []; try { t = await S.list("templates"); } catch { }
   const have = new Set(t.map(x => x.id));
-  t = t.map(x => ({ ...x, cat: x.cat || BUILTIN_TEMPLATES.find(b => b.id === x.id)?.cat || "classic", text: x.text || BUILTIN_TEMPLATES.find(b => b.id === x.id)?.text }));
+  t = t.map(x => { const b = BUILTIN_TEMPLATES.find(b => b.id === x.id); return { ...x, cat: x.cat || b?.cat || "classic", text: x.text || b?.text, design: b ? deepMerge(b.design, x.design) : fixDesign(x.design) }; });
   for (const b of BUILTIN_TEMPLATES) if (!have.has(b.id)) t.push(clone(b));
   t.sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
   return onlyGallery ? t.filter(x => x.showInGallery !== false) : t;
 }
-async function getTemplate(id) { let t = null; try { t = await S.get("templates/" + id); } catch { } const b = BUILTIN_TEMPLATES.find(x => x.id === id); return t ? { id, cat: b?.cat, text: b?.text, ...t } : clone(b) || null; }
+async function getTemplate(id) { let t = null; try { t = await S.get("templates/" + id); } catch { } const b = BUILTIN_TEMPLATES.find(x => x.id === id); return t ? { id, cat: b?.cat, text: b?.text, ...t, design: b ? deepMerge(b.design, t.design) : fixDesign(t.design) } : clone(b) || null; }
+function fixDesign(d) { return deepMerge(BUILTIN_TEMPLATES.find(x => x.id === "royal-ivory").design, d); }   // fill any missing fields of saved designs
 async function seedTemplates() {
   const ex = await S.list("templates");
   if (ex.length) return;
